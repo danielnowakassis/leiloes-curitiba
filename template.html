@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5f8b">
+<title>Apartment auctions · Curitiba</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<style>
+  :root {
+    --bg: #f7f6f3; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
+    --accent: #1f5f8b; --d0: #9aa3ab; --d1: #7fb3a3; --d2: #2f8f6f; --d3: #0f5e44; --new: #c2410c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  .app { display: grid; grid-template-columns: 400px 1fr; height: 100vh; }
+  aside { display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--panel); min-height: 0; }
+  header { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 17px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .filters { padding: 10px 16px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .filters label { min-width: 0; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; text-transform: uppercase; letter-spacing: .03em; }
+  .filters input, .filters select { width: 100%; min-width: 0; font: inherit; font-size: 13px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); text-transform: none; letter-spacing: 0; }
+  .filters .full { grid-column: 1 / -1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; user-select: none; background: #fff; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .chip.off { opacity: .4; text-decoration: line-through; }
+  .chip.err { border-color: #e5b4a5; }
+  .chip small { color: var(--muted); }
+  .check { flex-direction: row !important; align-items: center; gap: 6px !important; text-transform: none !important; font-size: 13px !important; color: var(--ink) !important; letter-spacing: 0 !important; }
+  .check input { width: auto !important; }
+  .item > div { min-width: 0; }
+  .check { align-self: end; padding-bottom: 6px; }
+  .summary { padding: 8px 16px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+  .list { overflow-y: auto; flex: 1; }
+  .item { display: grid; grid-template-columns: 84px 1fr; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .item:hover, .item.sel { background: #f1f5f8; }
+  .item img, .item .noimg { width: 84px; height: 64px; object-fit: cover; border-radius: 6px; background: #e9e7e1; }
+  .item .t { font-weight: 600; font-size: 13px; line-height: 1.25; }
+  .item .a { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .p { font-size: 13px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; margin-right: 4px; background: #eef0f2; color: #3a3f44; }
+  .tag.new { background: #fdebe1; color: var(--new); }
+  .tag.disc { color: #fff; }
+  .tag.approx { background: #fff6d8; color: #7a5b00; }
+  #map { height: 100%; }
+  #map .leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
+  .pin { background: var(--d0); color: #fff; font-weight: 600; font-size: 11px; padding: 2px 6px; border-radius: 10px; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); white-space: nowrap; transform: translate(-50%, -50%); display: inline-block; font-variant-numeric: tabular-nums; }
+  .pin.approx { border-style: dashed; opacity: .85; }
+  .pin.new { box-shadow: 0 0 0 2px var(--new), 0 1px 3px rgba(0,0,0,.35); }
+  .leaflet-popup-content { margin: 10px 12px; width: 280px !important; }
+  .pop img { width: 100%; height: 150px; object-fit: cover; border-radius: 6px; margin-bottom: 6px; }
+  .pop h3 { font-size: 14px; margin: 0 0 3px; }
+  .pop .addr { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .pop table { width: 100%; font-size: 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .pop td { padding: 2px 0; } .pop td:last-child { text-align: right; }
+  .pop a.btn { display: block; text-align: center; margin-top: 8px; padding: 6px; background: var(--accent); color: #fff; border-radius: 6px; text-decoration: none; font-weight: 600; }
+  .legend { background: #fff; padding: 8px 10px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.2); font-size: 12px; line-height: 1.6; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 6px; vertical-align: -2px; margin-right: 5px; }
+  .empty { padding: 30px 16px; color: var(--muted); text-align: center; }
+  .mbar, .tabs, .sheet-head { display: none; }
+  .alsoon { font-size: 12px; margin-top: 6px; color: var(--muted); }
+  .alsoon a { color: var(--accent); }
+
+  /* ---------- phones ---------- */
+  @media (max-width: 800px) {
+    html, body { height: 100%; overflow: hidden; }
+    .app { display: block; height: 100dvh; }
+    .mbar { display: flex; position: fixed; top: 0; left: 0; right: 0; z-index: 1001; height: calc(52px + env(safe-area-inset-top));
+            padding: env(safe-area-inset-top) 12px 0; align-items: center; gap: 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+    .mbar .ttl { flex: 1; min-width: 0; }
+    .mbar b { display: block; font-size: 15px; }
+    .mbar span { font-size: 12px; color: var(--muted); }
+    .mbar button, .sheet-head button { font: inherit; font-weight: 600; font-size: 14px; border: 1px solid var(--line); background: #fff; color: var(--accent);
+            border-radius: 999px; padding: 8px 14px; min-height: 40px; }
+    .mbar button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .tabs { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 1001; background: var(--panel); border-top: 1px solid var(--line);
+            padding-bottom: env(safe-area-inset-bottom); }
+    .tabs button { flex: 1; font: inherit; font-size: 15px; font-weight: 600; background: none; border: 0; padding: 14px 0; color: var(--muted); }
+    .tabs button.on { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+    #map, aside { position: fixed; left: 0; right: 0; top: calc(52px + env(safe-area-inset-top)); bottom: calc(50px + env(safe-area-inset-bottom)); height: auto; }
+    aside { border: 0; z-index: 900; }
+    body.view-map aside { visibility: hidden; }
+    body.view-list #map { visibility: hidden; }
+    aside > header { display: none; }
+    .filters { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1100; max-height: 85dvh; overflow-y: auto; background: var(--panel);
+               border-radius: 16px 16px 0 0; box-shadow: 0 -6px 30px rgba(0,0,0,.25); padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+               transform: translateY(105%); transition: transform .22s ease; gap: 12px; visibility: visible !important; }
+    body.filters-open .filters { transform: none; }
+    .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 1050; display: none; }
+    body.filters-open .backdrop { display: block; }
+    .sheet-head { display: flex; grid-column: 1 / -1; position: sticky; top: 0; background: var(--panel); padding: 14px 0 8px; align-items: center; justify-content: space-between; z-index: 1; }
+    .sheet-head b { font-size: 16px; }
+    .filters input, .filters select { font-size: 16px; padding: 10px; }   /* 16px stops iOS zoom */
+    .chip { font-size: 14px; padding: 7px 12px; }
+    .check { font-size: 16px !important; padding: 8px 0; } .check input { width: 22px !important; height: 22px; }
+    .item { grid-template-columns: 96px 1fr; padding: 12px; }
+    .item img, .item .noimg { width: 96px; height: 76px; }
+    .item .t { font-size: 14px; } .item .a { white-space: normal; }
+    .leaflet-popup-content { width: min(280px, calc(100vw - 70px)) !important; }
+    .pop img { height: 130px; }
+    .pop a.btn { padding: 12px; font-size: 15px; }
+    .legend { font-size: 11px; padding: 6px 8px; line-height: 1.5; }
+    .legend.collapsed .body { display: none; }
+    .leaflet-control-layers-toggle { width: 40px; height: 40px; }
+  }
+</style>
+</head>
+<body class="view-map">
+<div class="mbar">
+  <div class="ttl"><b>Apartment auctions · Curitiba</b><span id="mcount"></span></div>
+  <button id="fbtn" type="button">Filters</button>
+</div>
+<div class="app">
+  <aside>
+    <header>
+      <h1>Apartment auctions · Curitiba</h1>
+      <div class="sub" id="gen"></div>
+    </header>
+    <div class="filters" id="filters">
+      <div class="sheet-head"><b>Filters</b><span><button type="button" id="freset">Reset</button> <button type="button" id="fdone">Show results</button></span></div>
+      <label class="full">Search<input id="q" placeholder="neighborhood, street, title…"></label>
+      <label>Max price (R$)<input id="maxp" type="number" step="10000" placeholder="any"></label>
+      <label>Min discount (%)<input id="mind" type="number" step="5" placeholder="any"></label>
+      <label>Min area (m²)<input id="mina" type="number" step="5" placeholder="any"></label>
+      <label>Min bedrooms<select id="minb"><option value="">any</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      <label>Sort by<select id="sort">
+        <option value="price">Price ↑</option><option value="disc">Discount ↓</option>
+        <option value="ppm">Price per m² ↑</option><option value="date">Next auction date</option>
+        <option value="new">Newest first</option></select></label>
+      <label class="check"><input type="checkbox" id="onlynew"> New only</label>
+      <label class="full">Sources<div class="chips" id="srcs"></div></label>
+    </div>
+    <div class="summary"><span id="count"></span><span id="nomap"></span></div>
+    <div class="list" id="list"></div>
+  </aside>
+  <div id="map"></div>
+</div>
+<nav class="tabs"><button type="button" data-v="map" class="on">Map</button><button type="button" data-v="list">List</button></nav>
+<script>
+const DATA = /*__DATA__*/null;
+const brl = v => v == null ? "—" : "R$ " + Math.round(v).toLocaleString("pt-BR");
+const short = v => v == null ? "?" : v >= 1e6 ? (v/1e6).toFixed(v >= 1e7 ? 0 : 1).replace(".", ",") + " mi" : Math.round(v/1000) + "k";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtDate = s => s ? new Date(s.length === 10 ? s + "T12:00" : s).toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", year:"numeric", ...(s.length > 10 ? {hour:"2-digit", minute:"2-digit"} : {})}) : null;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const discColor = d => d == null ? css("--d0") : d >= 40 ? css("--d3") : d >= 25 ? css("--d2") : d > 0 ? css("--d1") : css("--d0");
+
+const L_ = DATA.listings.map(l => ({...l, ppm: l.price && l.area_m2 ? l.price / l.area_m2 : null}));
+const lastGen = DATA.generated;
+const firstRun = L_.every(l => l.first_seen === lastGen);
+L_.forEach(l => l.isNew = !firstRun && l.first_seen === lastGen);
+const nextDate = l => [l.first_date, l.second_date].filter(d => d && d >= new Date().toISOString().slice(0,10)).sort()[0] || null;
+
+document.getElementById("gen").textContent =
+  `Updated ${fmtDate(DATA.generated)} · ${L_.length} apartment${L_.length === 1 ? "" : "s"} from ${DATA.status.filter(s => s.ok).length}/${DATA.status.length} sources`;
+
+// sources chips
+const off = new Set();
+const srcBox = document.getElementById("srcs");
+const counts = {}; L_.forEach(l => counts[l.source] = (counts[l.source] || 0) + 1);
+const names = [...new Set([...DATA.status.filter(s => s.source !== "Inbox (browser)").map(s => s.source), ...Object.keys(counts)])];
+names.forEach(name => {
+  const st = DATA.status.find(s => s.source === name);
+  const c = document.createElement("span");
+  c.className = "chip" + (st && !st.ok ? " err" : "");
+  c.innerHTML = `${esc(name)} <small>${st && !st.ok ? "⚠" : counts[name] || 0}</small>`;
+  if (st && !st.ok) c.title = "Failed: " + st.error;
+  c.onclick = () => { off.has(name) ? off.delete(name) : off.add(name); c.classList.toggle("off"); render(); };
+  srcBox.appendChild(c);
+});
+
+// map
+const map = L.map("map", {zoomControl: true}).setView([-25.4372, -49.2700], 12);
+const base = {
+  "Streets (Esri)": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+    attribution: "Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors", maxZoom: 19}),
+  "Satellite (Esri)": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    attribution: "Tiles &copy; Esri, Maxar, Earthstar Geographics", maxZoom: 19}),
+  "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19}),
+};
+const saved = localStorage.getItem("basemap");
+(base[saved] || base["Streets (Esri)"]).addTo(map);
+L.control.layers(base, null, {position: "topright"}).addTo(map);
+map.on("baselayerchange", e => localStorage.setItem("basemap", e.name));
+const cluster = L.markerClusterGroup({maxClusterRadius: 40, showCoverageOnHover: false});
+map.addLayer(cluster);
+const legend = L.control({position: "bottomright"});
+legend.onAdd = () => { const d = L.DomUtil.create("div", "legend");
+  d.innerHTML = `<b>Discount vs. appraisal</b><br><i style="background:${css("--d3")}"></i>≥ 40%<br><i style="background:${css("--d2")}"></i>25–40%<br><i style="background:${css("--d1")}"></i>1–25%<br><i style="background:${css("--d0")}"></i>none / unknown<br><span style="color:#7a5b00">dashed = approximate location</span>`;
+  return d; };
+legend.addTo(map);
+
+function popup(l) {
+  const rows = [
+    ["Price now", `<b>${brl(l.price)}</b>`],
+    l.previous_price ? ["Was", brl(l.previous_price)] : null,
+    l.appraisal ? ["Appraisal", brl(l.appraisal)] : null,
+    l.discount_pct != null ? ["Discount", l.discount_pct + "%"] : null,
+    l.first_date || l.first_price ? ["1ª praça " + (fmtDate(l.first_date) || ""), brl(l.first_price)] : null,
+    l.second_date || l.second_price ? ["2ª praça " + (fmtDate(l.second_date) || ""), brl(l.second_price)] : null,
+    l.area_m2 ? ["Area", l.area_m2 + " m²" + (l.ppm ? ` · ${brl(l.ppm)}/m²` : "")] : null,
+    l.bedrooms ? ["Bedrooms", l.bedrooms + (l.parking ? ` · ${l.parking} parking` : "")] : null,
+    ["Type", [l.modality, l.status].filter(Boolean).join(" · ") || "—"],
+    ["Source", esc(l.source)],
+  ].filter(Boolean);
+  return `<div class="pop">${l.image ? `<img src="${esc(l.image)}" onerror="this.remove()">` : ""}
+    <h3>${esc(l.title)}</h3><div class="addr">${esc(l.address || l.neighborhood || "")}${l.geo_precision && l.geo_precision !== "site" && l.geo_precision !== "address" ? ` <span class="tag approx">location ≈ ${esc(l.geo_precision)}</span>` : ""}</div>
+    <table>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table>
+    <a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">Open on ${esc(l.source)} ↗</a>
+    ${(l.extra && l.extra.also_on || []).length ? `<div class="alsoon">Also on: ${l.extra.also_on.map(a => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.source)}</a>`).join(" · ")}</div>` : ""}</div>`;
+}
+
+const markers = new Map();
+L_.forEach(l => {
+  if (!l.lat) return;
+  const approx = !["site", "address"].includes(l.geo_precision);
+  const icon = L.divIcon({className: "", iconSize: null,
+    html: `<span class="pin${approx ? " approx" : ""}${l.isNew ? " new" : ""}" style="background:${discColor(l.discount_pct)}">${short(l.price)}</span>`});
+  const m = L.marker([l.lat, l.lon], {icon}).bindPopup(popup(l), {maxWidth: 300});
+  markers.set(l.id, m);
+});
+
+function filtered() {
+  const q = document.getElementById("q").value.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const maxp = +document.getElementById("maxp").value || Infinity;
+  const mind = +document.getElementById("mind").value || null;
+  const mina = +document.getElementById("mina").value || null;
+  const minb = +document.getElementById("minb").value || null;
+  const onlynew = document.getElementById("onlynew").checked;
+  const sort = document.getElementById("sort").value;
+  const r = L_.filter(l => !off.has(l.source)
+    && (l.price == null || l.price <= maxp)
+    && (!mind || (l.discount_pct ?? -1) >= mind)
+    && (!mina || (l.area_m2 ?? 0) >= mina)
+    && (!minb || (l.bedrooms ?? 0) >= minb)
+    && (!onlynew || l.isNew)
+    && (!q || [l.title, l.address, l.neighborhood, l.source].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q)));
+  const key = {price: l => l.price ?? 9e12, disc: l => -(l.discount_pct ?? -999), ppm: l => l.ppm ?? 9e12,
+               date: l => nextDate(l) || "9999", new: l => l.first_seen ? -Date.parse(l.first_seen) : 0}[sort];
+  return r.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+}
+
+function render() {
+  const rows = filtered();
+  cluster.clearLayers();
+  cluster.addLayers(rows.filter(l => markers.has(l.id)).map(l => markers.get(l.id)));
+  document.getElementById("count").textContent = `${rows.length} of ${L_.length} shown`;
+  document.getElementById("mcount").textContent = `${rows.length} of ${L_.length} apartments` + (activeFilters() ? " · filtered" : "");
+  document.getElementById("fbtn").classList.toggle("active", activeFilters() > 0);
+  document.getElementById("fdone").textContent = `Show ${rows.length} result${rows.length === 1 ? "" : "s"}`;
+  const nomap = rows.filter(l => !l.lat).length;
+  document.getElementById("nomap").textContent = nomap ? `${nomap} without location` : "";
+  const list = document.getElementById("list");
+  if (!rows.length) { list.innerHTML = `<div class="empty">No apartments match these filters.</div>`; return; }
+  list.innerHTML = rows.map(l => `<div class="item" data-id="${esc(l.id)}">
+      ${l.image ? `<img loading="lazy" src="${esc(l.image)}" onerror="this.outerHTML='<div class=noimg></div>'">` : `<div class="noimg"></div>`}
+      <div><div class="t">${esc(l.title)}</div>
+      <div class="a">${esc(l.address || l.neighborhood || "")}</div>
+      <div class="p"><b>${brl(l.price)}</b>${l.area_m2 ? ` · ${l.area_m2} m²` : ""}${nextDate(l) ? ` · ${fmtDate(nextDate(l))}` : ""}</div>
+      <div>${l.isNew ? `<span class="tag new">new</span>` : ""}${l.discount_pct > 0 ? `<span class="tag disc" style="background:${discColor(l.discount_pct)}">−${Math.round(l.discount_pct)}%</span>` : ""}<span class="tag">${esc(l.source)}</span>${!l.lat ? `<span class="tag approx">no location</span>` : ""}</div>
+      </div></div>`).join("");
+}
+
+document.getElementById("list").addEventListener("click", e => {
+  const it = e.target.closest(".item"); if (!it) return;
+  const l = L_.find(x => x.id === it.dataset.id);
+  document.querySelectorAll(".item.sel").forEach(x => x.classList.remove("sel")); it.classList.add("sel");
+  if (markers.has(l.id)) {
+    if (isPhone()) setView("map");
+    cluster.zoomToShowLayer(markers.get(l.id), () => markers.get(l.id).openPopup());
+  }
+  else window.open(l.url, "_blank", "noopener");
+});
+["q", "maxp", "mind", "mina", "minb", "sort", "onlynew"].forEach(id =>
+  document.getElementById(id).addEventListener("input", render));
+// ---------- phone UI ----------
+const isPhone = () => matchMedia("(max-width: 800px)").matches;
+const FILTER_IDS = ["q", "maxp", "mind", "mina", "minb", "onlynew"];
+function activeFilters() {
+  return FILTER_IDS.filter(id => { const e = document.getElementById(id); return e.type === "checkbox" ? e.checked : e.value; }).length + off.size;
+}
+function setView(v) {
+  document.body.classList.toggle("view-map", v === "map");
+  document.body.classList.toggle("view-list", v === "list");
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  if (v === "map") setTimeout(() => map.invalidateSize(), 50);
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => setView(b.dataset.v));
+const openFilters = o => document.body.classList.toggle("filters-open", o);
+document.getElementById("fbtn").onclick = () => openFilters(true);
+document.getElementById("fdone").onclick = () => openFilters(false);
+const backdrop = document.createElement("div"); backdrop.className = "backdrop";
+backdrop.onclick = () => openFilters(false);
+document.body.appendChild(backdrop);
+function placeFilters() {  // phones: the sheet must live at top level to sit above the backdrop
+  const f = document.getElementById("filters"), aside = document.querySelector("aside");
+  if (isPhone() && f.parentElement !== document.body) document.body.appendChild(f);
+  if (!isPhone() && f.parentElement === document.body) { aside.insertBefore(f, aside.querySelector(".summary")); openFilters(false); }
+}
+placeFilters();
+addEventListener("resize", placeFilters);
+document.getElementById("freset").onclick = () => {
+  FILTER_IDS.forEach(id => { const e = document.getElementById(id); e.type === "checkbox" ? e.checked = false : e.value = ""; });
+  off.clear(); document.querySelectorAll(".chip.off").forEach(c => c.classList.remove("off")); render();
+};
+if (isPhone()) {  // smaller legend on phones: tap to expand
+  const lg = document.querySelector(".legend");
+  if (lg) { lg.innerHTML = lg.innerHTML.replace("<b>Discount vs. appraisal</b><br>", "<b>Discount ▾</b><div class=body>") + "</div>";
+            lg.classList.add("collapsed"); lg.onclick = () => lg.classList.toggle("collapsed"); }
+}
+addEventListener("resize", () => map.invalidateSize());
+render();
+</script>
+</body>
+</html>
